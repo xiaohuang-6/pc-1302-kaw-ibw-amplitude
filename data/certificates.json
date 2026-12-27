@@ -1,0 +1,136 @@
+{
+  "schema": "pc-1302-certs/1",
+  "problem": "PC-001302",
+  "constants": {
+    "e_C": "1.602176634e-19",
+    "m_p_kg": "1.67262192369e-27",
+    "m_e_kg": "9.1093837015e-31",
+    "c_m_s": "299792458.0",
+    "mu0_SI": "1.25663706212e-6",
+    "mime_real": "1836.15267343"
+  },
+  "primary_sources": {
+    "chen2013_1305_2950v1": {
+      "arxiv": "1305.2950v1",
+      "journal": "Phys. Rev. Lett. 110, 225002 (2013)",
+      "doi": "10.1103/PhysRevLett.110.225002",
+      "checked_by_calculation": {
+        "whistler_x_min": "2",
+        "whistler_beta_i": "1",
+        "whistler_density_ratio_printed_bound": "0.03",
+        "fig1_kperp_rho_i": "7.1",
+        "fig1_dB_over_B0": "0.026",
+        "fig1_beta_i": "1.96",
+        "fig1_kpar_rho_i_printed": "0.18",
+        "fig1_theta_cb_deg_printed": "88.5",
+        "fig1_theta_whistler_deg_printed": "75.0"
+      },
+      "manual_reading_only": {
+        "table1_sw_kaw_ratio": "0.75 (+0.22/-0.17)",
+        "table1_sw_corr_r": "0.46 (+0.31/-0.49)",
+        "table1_sim_kaw_ratio": "0.786 (+/-0.004)",
+        "table1_sim_corr_r": "0.52 (+0.17/-0.22)",
+        "publishers_note": "Phys. Rev. Lett. 110, 259901 (2013) corrects Ref. [59] (paywalled; metadata only via search)"
+      }
+    },
+    "roberts2020_2010_12240v1": {
+      "arxiv": "2010.12240v1",
+      "journal": "Phys. Rev. Research 2, 043253 (2020)",
+      "doi": "10.1103/PhysRevResearch.2.043253",
+      "checked_by_calculation": {
+        "v_sw_km_s": "350.0",
+        "n_e_cm3": "16.9",
+        "B0_nT": "7.6",
+        "T_e_eV": "11.0",
+        "beta_i_fpi": "1.7",
+        "beta_i_omni": "0.5",
+        "beta_e_printed": "1.1",
+        "vA_printed_km_s": "38.0",
+        "cs_printed_km_s": "58.0",
+        "d_sc_km": "6.0",
+        "f_max_printed_Hz": "24.0",
+        "f_min_printed_Hz": "1.0",
+        "k_rel_acc": "0.10",
+        "C_nF": "2.0",
+        "V0_mean_V": "1.9",
+        "I_e_low_uA": "30.0",
+        "I_e_high_uA": "40.0",
+        "f_charge_printed_kHz": "7.0",
+        "n_samples": 2097152,
+        "fs_resample_Hz": "5378.31",
+        "win_len": 16384,
+        "n_windows_printed": 256,
+        "duration_ut_s": "390.0",
+        "kaw_ratio_printed": "0.13",
+        "table1_mms_V0_V": [2.0, 1.7, 1.9, 2.1],
+        "table1_mms_Iph0_uA": [301.5, 474.2, 375.9, 219.9]
+      },
+      "manual_reading_only": {
+        "fig2_caption_swap": "PDF p. 5 Fig. 2 caption swaps (b) |B| and (c) FPI-DES relative to figure panels",
+        "p6_typo_below_eq7": "PDF p. 6 prints 'delta B_perp'^2 >> delta n_e'^2 ... is 0.13' instead of 'delta n_e'^2 / delta B_perp'^2'",
+        "fig4_angle_fold": "PDF p. 8 Fig. 4b reports <theta_kB0> = 91.6 +/- 2.2 deg (180 - 88.4 deg)",
+        "fig6_spectral_indices": "KAW-like k^(-2.68 +/- 0.02), IBW-like k^(-2.73 +/- 0.05)",
+        "p6_vs_p8_wording": "p. 6 says dB'_perp >> dn'_e for fast/IBW while p. 8 says density power >> compressive dB power at sub-ion scales"
+      }
+    },
+    "groselj2018_1710_03581v2": {
+      "arxiv": "1710.03581v2",
+      "journal": "Phys. Rev. Lett. 120, 105101 (2018)",
+      "doi": "10.1103/PhysRevLett.120.105101",
+      "checked_by_calculation": {
+        "L_perp_di": "16.97",
+        "L_z_di": "42.43",
+        "epsilon_printed": "0.4",
+        "mime_pic": "64.0",
+        "wpe_over_Oce": "2.83",
+        "beta_i": "0.5",
+        "beta_e": "0.5",
+        "v_thi_over_c": "0.031",
+        "v_the_over_c": "0.25"
+      },
+      "manual_reading_only": {
+        "ibw_law": "Confirms sub-ion KAW spectral ratios and critical balance (chi ~ 1) without isolating IBW energy fraction"
+      }
+    },
+    "howes2008_0707_3147v1": {
+      "arxiv": "0707.3147v1",
+      "journal": "J. Geophys. Res. 113, A05103 (2008)",
+      "doi": "10.1029/2007JA012665",
+      "checked_by_calculation": {
+        "beta_i_fig9": "0.3",
+        "T_i_over_T_e_fig9": "1.0"
+      },
+      "manual_reading_only": {
+        "scope": "Appendix A asymptotic KAW-IBW avoided-crossing calculation (k_perp rho_i >> 1, k_perp rho_e << 1, k_par << k_perp)"
+      }
+    },
+    "boldyrev2013_1305_0582v1": {
+      "arxiv": "1305.0582v1",
+      "journal": "ASP Conf. Ser. (ASTRONUM-2012, 2013)",
+      "doi": "none",
+      "checked_by_calculation": {
+        "closure": "Two-field KAW equations (Eqs. 11-12) and conserved E, H (Eqs. 13-14)"
+      },
+      "manual_reading_only": {
+        "scope": "Boltzmann-ion closure (omega << k v_Ti) omits ion cyclotron resonances and IBW modes"
+      }
+    }
+  },
+  "coupling_scenarios": {
+    "eta_coup_grid": ["0.01", "0.05", "0.10", "1.00"],
+    "chi_cb": "1.0",
+    "spectral_indices": ["7/3", "8/3", "2.68", "2.80"],
+    "sweeping_dv_over_vsw": ["0.01", "0.03", "0.05"],
+    "kaw_center_wK": "0.35",
+    "kaw_broad_chi": ["0.5", "1.0"]
+  },
+  "cpp_solver_tolerances": {
+    "faddeeva_w0_err_max": 1e-13,
+    "faddeeva_ode_err_max": 1e-7,
+    "max_bessel_sum_err_max": 1e-13,
+    "max_longitudinal_err_max": 1e-8,
+    "max_nullspace_res_ratio_max": 1e-7,
+    "langevin_rel_err_max": 0.12,
+    "mpmath_cross_check_rel_max": 1e-7
+  }
+}

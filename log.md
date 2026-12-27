@@ -1,0 +1,23 @@
+# Research & Self-Correction Log — PC-1302
+
+## Chronology
+
+1. **Duplicate & live-card check:** Checked `OpenRSI-Foundation/physics-commons` (`--state all`) for `PC-1302`, `PC-001302`, `1305.2950`, `2010.12240`, `"ion-Bernstein"`, and `"subproton"`: **0 prior solution issues** (issue #1302 is an unrelated closed solution review for #1292). Fetched live card from OpenRSI site (`PC-001302`, `checked: 2026-11-30`), noting settled items (`arXiv:1710.03581`, `arXiv:2010.12240`).
+2. **Primary-source retrieval & verification:** Downloaded and directly inspected full PDFs (and `.tex` only to cross-check verbatim strings; all citations use **printed PDF locators**):
+   - `arXiv:1305.2950v1` (*PRL* **110**, 225002 (2013), 5 pp.)
+   - `arXiv:2010.12240v1` (*Phys. Rev. Res.* **2**, 043253 (2020), 16 pp.)
+   - `arXiv:1710.03581v2` (*PRL* **120**, 105101 (2018), 6 pp.)
+   - `arXiv:1305.0582v1` (Boldyrev & Perez 2013, 7 pp.)
+   - `arXiv:0707.3147v1` (Howes et al. 2008, *JGR* **113**, A05103; Appendix A pp. X-14 to X-15 extracted for visual reading of Eqs. (A1)–(A26))
+   - `arXiv:2610.12155v1` (González et al. 2026, recent 3D hybrid balanced/imbalanced Alfvénic turbulence context)
+   - **Caught hallucinated search citations:** Two arXiv IDs returned by web search (`2601.14493`, `1803.07412`) resolved to unrelated papers (silicate-glass fracture and titanium alloy growth) when opened directly on arXiv; immediately discarded and never cited.
+3. **Caught analytical subtleties & self-corrections:**
+   - **Harris IBW harmonic truncation & electron screening:** Initial prototype truncated Harris sum at $N=60$ (causing artificial downturn at $k_\perp\rho_{i,\mathrm{th}} \ge 40$) and assumed denominator $1+\tau$ for $k_\perp\rho_e \ll 1$; increasing to $N=400$ and retaining $1-\Lambda_0(\lambda_e)$ showed exact convergence to $1/\sqrt{\pi}$ (denominator `1`, not `1+tau`) for $k_\perp\rho_e \ll 1$ and $1+\tau(1-\Lambda_0(\lambda_e))$ for finite $k_\perp\rho_e$.
+   - **Chen et al. (2013) p. 4 $\Omega_i/\sqrt{k_\perp\rho_i}$ reconciliation:** Initial reading suspected a typo against Harris's $1/(k_\perp\rho_i)$; opening Howes et al. (2008) Appendix A Eqs. (A21)–(A25) revealed that $\Omega_i/\sqrt{k_\perp\rho_i}$ is the **avoided-crossing half-gap at $\omega_{\mathrm{KAW}} \simeq n\Omega_i$**, while $n\Omega_i/(\sqrt{\pi}\,k_\perp\rho_{i,\mathrm{th}})$ is the far-from-crossing Harris limit. Verified both limits directly in SymPy and C++17.
+   - **Weideman (1994) Faddeeva contour formula bug:** Initial draft of `cpp/vm_ibw_solver.cpp` had `err = 2.0` at $z=0$ due to an extra $1/\sqrt{\pi}$ and $2s^k$ instead of $(s+1)s^{k-1}$; re-derived the contour residue in $|Z|<1$, verified to $\le 5\times 10^{-16}$ against `scipy.special.wofz`, and added `faddeeva_w0_err` / `faddeeva_ode_err` self-tests.
+   - **Miller backward-recurrence rescaling bug (caught by Slurm self-test):** First Slurm run passed `faddeeva_w0_err = 2.22e-16` and `nullspace_res_ratio = 6.92e-15` but caught `max_bessel_sum_err = 1.547e+124` and `kp=2` NaN propagation because the rescaling loop iterated `j = 0..min(n, n_need+1)` instead of already-stored `j = n..n_need+1`. Fixing the loop direction reduced `max_bessel_sum_err` to **`3.33e-16`** and `max_longitudinal_err` across all 134 modes to **`1.38e-9`** (second Slurm run, runtime `2.384 s`).
+   - **Harris `mpmath.findroot` pole jump:** Replaced secant `findroot` (which jumped across the $\omega=n$ pole on the first Slurm run) with 90-step bracketed bisection on `(n+1e-4, n+0.05/0.08)`.
+   - **SymPy triad sign in Boldyrev–Perez (2013):** Fixed `dn` Fourier convolution sign (`-c_pq` matching $\partial_t n - \{\psi,\nabla^2\psi\}=0$) so both $\dot{E}_{\mathrm{NL}} \equiv 0$ and $\dot{H}_{\mathrm{NL}} \equiv 0$ vanish identically.
+   - **Independent `mpmath` 80-dps harmonic cutoff:** Tightened Bessel-term skip threshold from `1e-28` to `1e-50` and raised electron harmonic limit from `10` to `25` (verified `lerr = 1.30e-50` on Grošelj $m_i/m_e=64$, strictly below `1e-30`).
+   - **Brillouin derivative pole caveat:** Documented `IBW n=4, kp=1.0` (`roberts2020_omni_88p4`) where `EB_over_Etot = -1.0` flags a strongly dispersive crossing pole; excluded from Theorem 3 bounds (which use $k_\perp d_p \ge 10$).
+4. **Slurm & reproducibility gates:** Compute passes run on Perlmutter CPU (redacted job IDs recorded only in private local logs), followed by full double-run `verify.sh`, 20/20 adversarial tamper tests, privacy/leak audit, GitHub push with noreply author identity, and fresh remote `clean-clone` replay on Slurm CPU. All primary downloaded `.pdf`/`.tar.gz`/`.tex` files reside strictly outside `repo/` and are deleted from scratch prior to submission.
