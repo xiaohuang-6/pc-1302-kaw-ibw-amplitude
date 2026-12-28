@@ -576,54 +576,180 @@ def check_theorem3(certs: dict[str, Any], cpp_data: dict[str, Any]) -> dict[str,
         if rel > tol["langevin_rel_err_max"]:
             raise ValueError(f"THM3_LANGEVIN_RK4_ERR_HIGH: {r['label']} rel={rel}")
 
-    # 5. Compute rigorous flux-conservation steady-state IBW magnetic & density fraction bounds
-    #    using actual C++17 Vlasov-Maxwell Brillouin EB/Etot and |dne|^2/|dB|^2 at Roberts 2020 OMNI kp=10!
+    # 5. Exact stationary power-balance proof: F_n cancels when solving for forcing variance A^2
+    EK_s = sp.symbols("EK_s", positive=True)
+    eta_s = sp.symbols("eta_s", positive=True)
+    P_in_sym = sp.simplify(2 * gn * I_exact)
+    F_n_sym = ((gn + nu) ** 2) / ((wn - w0) ** 2 + (gn + nu) ** 2)
+    A2_flux = sp.solve(sp.Eq(P_in_sym, eta_s * nu * EK_s), A**2)[0]
+    E_ratio_flux_sym = sp.simplify((I_exact.subs(A**2, A2_flux)) / EK_s)
+    if sp.simplify(E_ratio_flux_sym - eta_s * nu / (2 * gn)) != 0:
+        raise ValueError(f"THM3_FLUX_POWER_BALANCE_FAIL: E_ratio={E_ratio_flux_sym}")
+    # Fixed-forcing-variance scenario: holding A^2 = A_res^2(eta) yields P_in = F_n * eta * nu * EK
+    A2_res_sym = sp.Rational(1, 2) * eta_s * nu * (gn + nu) * EK_s
+    P_in_fixed = sp.simplify(P_in_sym.subs(A**2, A2_res_sym))
+    E_ratio_fixed = sp.simplify((I_exact.subs(A**2, A2_res_sym)) / EK_s)
+    if sp.simplify(P_in_fixed - F_n_sym * eta_s * nu * EK_s) != 0:
+        raise ValueError("THM3_FIXED_FORCING_PIN_FAIL")
+    if sp.simplify(E_ratio_fixed - eta_s * (nu / (2 * gn)) * F_n_sym) != 0:
+        raise ValueError("THM3_FIXED_FORCING_E_FAIL")
+
+    # 6. Compute conditional flux-balance reference ratios (NO detuning factor F_n!)
+    #    relative to the single Roberts 2020 OMNI 88.4 deg KAW reference mode at k_perp d_p = 7.0
+    #    (NOT fractions of total KAW+IBW spectral power in a k_perp d_p = 10-20 sub-ion band).
+    cs = certs["coupling_scenarios"]
+    nu_nl_ref = float(cs["nu_nl_ref_Om"])
+    w0_det_ref = float(cs["w0_detuned_ref_Om"])
+    A_ce = float(cs["counterexample_A"])
+    EK_ce = float(cs["counterexample_EK"])
+    if nu_nl_ref <= 0.0 or w0_det_ref <= 0.0 or A_ce <= 0.0 or EK_ce <= 0.0:
+        raise ValueError("THM3_SCENARIO_PARAM_BAD: coupling scenario parameters must be positive")
+
     modes = cpp_data["modes"]
-    ibw3_10 = [m for m in modes if m["group"] == "roberts2020_omni_88p4" and m["branch"] == "IBW" and m["n"] == 3 and abs(m["kp"] - 10.0) < 0.05][0]
-    ibw1_10 = [m for m in modes if m["group"] == "roberts2020_omni_88p4" and m["branch"] == "IBW" and m["n"] == 1 and abs(m["kp"] - 10.0) < 0.05][0]
-    # KAW magnetic energy fraction ~ 0.5 * 1/(1 + beta/2) -> conservative ref bK = 0.35 (exact check from kp=2 KAW if present)
-    kaws_r20 = [m for m in modes if m["group"] == "roberts2020_omni_88p4" and m["branch"] == "KAW"]
-    kaw_ref = sorted(kaws_r20, key=lambda m: -m["kp"])[0]
+    def get_r20_mode(group: str, branch: str, n: int, kp_target: float) -> dict[str, Any]:
+        cands = [
+            m for m in modes
+            if m["group"] == group and m["branch"] == branch and m["n"] == n and abs(m["kp"] - kp_target) < 0.05
+        ]
+        if not cands:
+            raise ValueError(f"THM3_REF_KAW7_MISSING: {group} {branch} n={n} kp={kp_target}" if branch == "KAW" and abs(kp_target - 7.0) < 0.05 else f"THM3_MODE_MISSING: {group} {branch} n={n} kp={kp_target}")
+        return cands[0]
+
+    kaw_ref = get_r20_mode("roberts2020_omni_88p4", "KAW", 0, 7.0)
     bK = max(0.05, kaw_ref["EB_over_Etot"])
     rK = max(1e-6, kaw_ref["dne2_over_dB2"])
 
-    def flux_bound(ibw: dict[str, Any], eta: float, w0: float = 0.60, nu_nl: float = 0.60) -> tuple[float, float]:
-        gn = abs(ibw["wi"])
-        wn_ = ibw["wr"]
-        F_match = ((gn + nu_nl) ** 2) / ((wn_ - w0) ** 2 + (gn + nu_nl) ** 2)
-        E_ratio = eta * (nu_nl / (2.0 * gn)) * F_match
+    ibw1_10 = get_r20_mode("roberts2020_omni_88p4", "IBW", 1, 10.0)
+    ibw2_10 = get_r20_mode("roberts2020_omni_88p4", "IBW", 2, 10.0)
+    ibw3_10 = get_r20_mode("roberts2020_omni_88p4", "IBW", 3, 10.0)
+    ibw3_15 = get_r20_mode("roberts2020_omni_88p4", "IBW", 3, 15.0)
+    ibw3_20 = get_r20_mode("roberts2020_omni_88p4", "IBW", 3, 20.0)
+    ibw4_10 = get_r20_mode("roberts2020_omni_88p4", "IBW", 4, 10.0)
+
+    def _to_ref_ratios(ibw: dict[str, Any], E_ratio: float, bK_val: float = bK, rK_val: float = rK) -> tuple[float, float]:
         bI = max(0.0, ibw["EB_over_Etot"])
         rI = max(0.0, ibw["dne2_over_dB2"])
-        fB = ((bI / bK) * E_ratio) / (1.0 + (bI / bK) * E_ratio)
-        Rn = rI / rK
+        fB = ((bI / bK_val) * E_ratio) / (1.0 + (bI / bK_val) * E_ratio)
+        Rn = rI / rK_val
         fN = (Rn * fB) / (1.0 + (Rn - 1.0) * fB) if fB > 0 else 0.0
         return fB, fN
 
-    # Report both detuned cascade (w0=0.60, nu=0.60) and resonant upper bound (w0=wr, nu=0.60)
-    fB_ibw3_det_005, fN_ibw3_det_005 = flux_bound(ibw3_10, 0.05, 0.60, 0.60)
-    fB_ibw3_det_100, fN_ibw3_det_100 = flux_bound(ibw3_10, 1.00, 0.60, 0.60)
-    fB_ibw3_res_005, fN_ibw3_res_005 = flux_bound(ibw3_10, 0.05, ibw3_10["wr"], 0.60)
-    fB_ibw3_res_100, fN_ibw3_res_100 = flux_bound(ibw3_10, 1.00, ibw3_10["wr"], 0.60)
-    fB_ibw1_det_005, _ = flux_bound(ibw1_10, 0.05, 0.60, 0.60)
-    fB_ibw1_res_100, _ = flux_bound(ibw1_10, 1.00, ibw1_10["wr"], 0.60)
+    def flux_balance_ref_ratio(ibw: dict[str, Any], eta: float, nu_nl: float = nu_nl_ref,
+                               bK_val: float = bK, rK_val: float = rK) -> tuple[float, float, float]:
+        gn_v = abs(ibw["wi"])
+        if gn_v <= 0.0:
+            raise ValueError("THM3_ZERO_DAMPING_BAD")
+        E_ratio = eta * (nu_nl / (2.0 * gn_v))
+        fB, fN = _to_ref_ratios(ibw, E_ratio, bK_val, rK_val)
+        return E_ratio, fB, fN
+
+    def fixed_forcing_detuned_ref_ratio(ibw: dict[str, Any], eta: float, w0_v: float = w0_det_ref,
+                                        nu_nl: float = nu_nl_ref) -> tuple[float, float, float, float]:
+        gn_v = abs(ibw["wi"])
+        wn_v = ibw["wr"]
+        F_match = ((gn_v + nu_nl) ** 2) / ((wn_v - w0_v) ** 2 + (gn_v + nu_nl) ** 2)
+        E_ratio = eta * (nu_nl / (2.0 * gn_v)) * F_match
+        fB, fN = _to_ref_ratios(ibw, E_ratio)
+        return F_match, E_ratio, fB, fN
+
+    # Flux-balance ratios (conditional on nu_nl = nu_nl_ref and KAW kp=7 reference mode)
+    _, fB_1_10_005, _ = flux_balance_ref_ratio(ibw1_10, 0.05)
+    _, fB_1_10_100, fN_1_10_100 = flux_balance_ref_ratio(ibw1_10, 1.00)
+    _, fB_2_10_005, _ = flux_balance_ref_ratio(ibw2_10, 0.05)
+    _, fB_2_10_100, fN_2_10_100 = flux_balance_ref_ratio(ibw2_10, 1.00)
+    _, fB_3_10_005, fN_3_10_005 = flux_balance_ref_ratio(ibw3_10, 0.05)
+    _, fB_3_10_100, fN_3_10_100 = flux_balance_ref_ratio(ibw3_10, 1.00)
+    _, fB_3_15_005, fN_3_15_005 = flux_balance_ref_ratio(ibw3_15, 0.05)
+    _, fB_3_15_100, fN_3_15_100 = flux_balance_ref_ratio(ibw3_15, 1.00)
+    _, fB_3_20_005, fN_3_20_005 = flux_balance_ref_ratio(ibw3_20, 0.05)
+    _, fB_3_20_100, fN_3_20_100 = flux_balance_ref_ratio(ibw3_20, 1.00)
+    _, fB_4_10_005, _ = flux_balance_ref_ratio(ibw4_10, 0.05)
+    _, fB_4_10_100, fN_4_10_100 = flux_balance_ref_ratio(ibw4_10, 1.00)
+
+    # Illustrative fixed-forcing-variance scenario (NOT a flux-conservation or hard bound)
+    _, _, fB_3_10_ff_100, fN_3_10_ff_100 = fixed_forcing_detuned_ref_ratio(ibw3_10, 1.00)
+    _, _, fB_3_15_ff_100, fN_3_15_ff_100 = fixed_forcing_detuned_ref_ratio(ibw3_15, 1.00)
+    _, _, fB_3_20_ff_100, fN_3_20_ff_100 = fixed_forcing_detuned_ref_ratio(ibw3_20, 1.00)
+
+    for m_chk in (ibw1_10, ibw2_10, ibw3_10, ibw3_15, ibw3_20, ibw4_10):
+        _, fB_fl, _ = flux_balance_ref_ratio(m_chk, 1.00)
+        _, _, fB_ff, _ = fixed_forcing_detuned_ref_ratio(m_chk, 1.00)
+        if not (0.0 < fB_ff <= fB_fl < 1.0):
+            raise ValueError(f"THM3_FLUX_POWER_BALANCE_FAIL: ordering violated at n={m_chk['n']} kp={m_chk['kp']}")
+
+    # 7. Explicit counterexample check (80-dps Arb): at n=3, kp=15, A=nu_nl=w0=0.60, E_K7=1
+    #    proves detuned F_n is NOT a flux-conservation bound (uses ~12.1% flux yet gives fB ~ 3.47% > 2.39%).
+    gn15_a = _arb(abs(ibw3_15["wi"]))
+    wn15_a = _arb(ibw3_15["wr"])
+    A_ce_a, nu_ce_a, w0_ce_a, EK_ce_a = _arb(A_ce), _arb(nu_nl_ref), _arb(w0_det_ref), _arb(EK_ce)
+    E_ce_a = (A_ce_a**2) * (gn15_a + nu_ce_a) / (gn15_a * ((wn15_a - w0_ce_a) ** 2 + (gn15_a + nu_ce_a) ** 2))
+    P_in_ce_a = arb("2") * gn15_a * E_ce_a
+    eta_used_ce_a = P_in_ce_a / (nu_ce_a * EK_ce_a)
+    E_ratio_ce = float(E_ce_a / EK_ce_a)
+    fB_ce, fN_ce = _to_ref_ratios(ibw3_15, E_ratio_ce)
+    _, fB_flux_at_ce_eta, _ = flux_balance_ref_ratio(ibw3_15, float(eta_used_ce_a))
+    if not (0.0 < float(eta_used_ce_a) < 1.0 and fB_ce > fB_3_15_ff_100 and fB_ce < fB_3_15_100):
+        raise ValueError(
+            f"THM3_COUNTEREXAMPLE_FAIL: eta_used={float(eta_used_ce_a):.5f} fB_ce={fB_ce:.5f} "
+            f"fB_ff={fB_3_15_ff_100:.5f} fB_flux={fB_3_15_100:.5f}"
+        )
+    if abs(fB_ce - fB_flux_at_ce_eta) > 1e-12:
+        raise ValueError("THM3_COUNTEREXAMPLE_FLUX_MISMATCH")
+
+    # 8. Sensitivity checks: nu_nl in {|wi_KAW7|, wr_KAW7} and oblique KAW(89.5/89.9 deg) at kp=10,15
+    _, fB_3_15_nu_wiK7, _ = flux_balance_ref_ratio(ibw3_15, 1.00, abs(kaw_ref["wi"]))
+    _, fB_3_15_nu_wrK7, _ = flux_balance_ref_ratio(ibw3_15, 1.00, kaw_ref["wr"])
+    kaw_89p5_10 = get_r20_mode("roberts2020_omni_89p5", "KAW", 0, 10.0)
+    _, fB_3_10_ref89p5, fN_3_10_ref89p5 = flux_balance_ref_ratio(
+        ibw3_10, 1.00, nu_nl_ref, kaw_89p5_10["EB_over_Etot"], kaw_89p5_10["dne2_over_dB2"]
+    )
 
     return {
         "thm3_lorentz_residue_exact_ok": True,
+        "thm3_flux_power_balance_exact_ok": True,
         "thm3_lorentz_quad_rel_err": float(f"{lor_quad_err:.3e}"),
         "thm3_voigt_quad_rel_err": float(f"{voigt_quad_err:.3e}"),
         "thm3_bp13_EH_conservation_exact_ok": True,
         "thm3_cb_exponents_exact_ok": True,
         "thm3_langevin_max_rel_err": float(f"{max_lang_err:.5f}"),
-        "thm3_r20_ibw3_kp10_fB_det_eta005": float(f"{fB_ibw3_det_005:.5e}"),
-        "thm3_r20_ibw3_kp10_fN_det_eta005": float(f"{fN_ibw3_det_005:.5e}"),
-        "thm3_r20_ibw3_kp10_fB_det_eta100": float(f"{fB_ibw3_det_100:.5e}"),
-        "thm3_r20_ibw3_kp10_fN_det_eta100": float(f"{fN_ibw3_det_100:.5e}"),
-        "thm3_r20_ibw3_kp10_fB_res_eta005": float(f"{fB_ibw3_res_005:.5e}"),
-        "thm3_r20_ibw3_kp10_fN_res_eta005": float(f"{fN_ibw3_res_005:.5e}"),
-        "thm3_r20_ibw3_kp10_fB_res_eta100": float(f"{fB_ibw3_res_100:.5e}"),
-        "thm3_r20_ibw3_kp10_fN_res_eta100": float(f"{fN_ibw3_res_100:.5e}"),
-        "thm3_r20_ibw1_kp10_fB_det_eta005": float(f"{fB_ibw1_det_005:.5e}"),
-        "thm3_r20_ibw1_kp10_fB_res_eta100": float(f"{fB_ibw1_res_100:.5e}"),
+        "thm3_ref_kaw_kp": round(float(kaw_ref["kp"]), 3),
+        "thm3_ref_kaw_bK": float(f"{bK:.5e}"),
+        "thm3_ref_kaw_rK": float(f"{rK:.5e}"),
+        "thm3_nu_nl_ref_Om": round(nu_nl_ref, 4),
+        "thm3_r20_ibw1_kp10_flux_fB_ref7_eta005": float(f"{fB_1_10_005:.5e}"),
+        "thm3_r20_ibw1_kp10_flux_fB_ref7_eta100": float(f"{fB_1_10_100:.5e}"),
+        "thm3_r20_ibw1_kp10_flux_fN_ref7_eta100": float(f"{fN_1_10_100:.5e}"),
+        "thm3_r20_ibw2_kp10_flux_fB_ref7_eta005": float(f"{fB_2_10_005:.5e}"),
+        "thm3_r20_ibw2_kp10_flux_fB_ref7_eta100": float(f"{fB_2_10_100:.5e}"),
+        "thm3_r20_ibw2_kp10_flux_fN_ref7_eta100": float(f"{fN_2_10_100:.5e}"),
+        "thm3_r20_ibw3_kp10_flux_fB_ref7_eta005": float(f"{fB_3_10_005:.5e}"),
+        "thm3_r20_ibw3_kp10_flux_fN_ref7_eta005": float(f"{fN_3_10_005:.5e}"),
+        "thm3_r20_ibw3_kp10_flux_fB_ref7_eta100": float(f"{fB_3_10_100:.5e}"),
+        "thm3_r20_ibw3_kp10_flux_fN_ref7_eta100": float(f"{fN_3_10_100:.5e}"),
+        "thm3_r20_ibw3_kp15_flux_fB_ref7_eta005": float(f"{fB_3_15_005:.5e}"),
+        "thm3_r20_ibw3_kp15_flux_fN_ref7_eta005": float(f"{fN_3_15_005:.5e}"),
+        "thm3_r20_ibw3_kp15_flux_fB_ref7_eta100": float(f"{fB_3_15_100:.5e}"),
+        "thm3_r20_ibw3_kp15_flux_fN_ref7_eta100": float(f"{fN_3_15_100:.5e}"),
+        "thm3_r20_ibw3_kp20_flux_fB_ref7_eta005": float(f"{fB_3_20_005:.5e}"),
+        "thm3_r20_ibw3_kp20_flux_fN_ref7_eta005": float(f"{fN_3_20_005:.5e}"),
+        "thm3_r20_ibw3_kp20_flux_fB_ref7_eta100": float(f"{fB_3_20_100:.5e}"),
+        "thm3_r20_ibw3_kp20_flux_fN_ref7_eta100": float(f"{fN_3_20_100:.5e}"),
+        "thm3_r20_ibw4_kp10_flux_fB_ref7_eta005": float(f"{fB_4_10_005:.5e}"),
+        "thm3_r20_ibw4_kp10_flux_fB_ref7_eta100": float(f"{fB_4_10_100:.5e}"),
+        "thm3_r20_ibw4_kp10_flux_fN_ref7_eta100": float(f"{fN_4_10_100:.5e}"),
+        "thm3_ce_kp15_eta_used": float(f"{float(eta_used_ce_a):.5e}"),
+        "thm3_ce_kp15_fB_ref7": float(f"{fB_ce:.5e}"),
+        "thm3_ce_kp15_fN_ref7": float(f"{fN_ce:.5e}"),
+        "thm3_r20_ibw3_kp10_fixed_forcing_fB_ref7_eta100": float(f"{fB_3_10_ff_100:.5e}"),
+        "thm3_r20_ibw3_kp10_fixed_forcing_fN_ref7_eta100": float(f"{fN_3_10_ff_100:.5e}"),
+        "thm3_r20_ibw3_kp15_fixed_forcing_fB_ref7_eta100": float(f"{fB_3_15_ff_100:.5e}"),
+        "thm3_r20_ibw3_kp15_fixed_forcing_fN_ref7_eta100": float(f"{fN_3_15_ff_100:.5e}"),
+        "thm3_r20_ibw3_kp20_fixed_forcing_fB_ref7_eta100": float(f"{fB_3_20_ff_100:.5e}"),
+        "thm3_r20_ibw3_kp20_fixed_forcing_fN_ref7_eta100": float(f"{fN_3_20_ff_100:.5e}"),
+        "thm3_r20_ibw3_kp15_flux_fB_ref7_nu_wiK7_eta100": float(f"{fB_3_15_nu_wiK7:.5e}"),
+        "thm3_r20_ibw3_kp15_flux_fB_ref7_nu_wrK7_eta100": float(f"{fB_3_15_nu_wrK7:.5e}"),
+        "thm3_r20_ibw3_kp10_flux_fB_ref89p5_eta100": float(f"{fB_3_10_ref89p5:.5e}"),
+        "thm3_r20_ibw3_kp10_flux_fN_ref89p5_eta100": float(f"{fN_3_10_ref89p5:.5e}"),
     }
 
 

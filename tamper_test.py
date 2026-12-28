@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adversarial tamper test suite for Physics Commons PC-1302 (20 tests).
+"""Adversarial tamper test suite for Physics Commons PC-1302 (23 tests).
 
 Every test mutates a single invariant in an isolated copy of inputs (or runs
 python3 -O) and asserts that verification rejects with the EXACT expected error
@@ -204,6 +204,37 @@ def main() -> None:
         c["primary_sources"]["roberts2020_2010_12240v1"]["checked_by_calculation"]["n_samples"] = 1048576
         V.check_theorem5(c)
     tests.append(("20_thm5_r20_windows_bad", t20_r20_windows, "THM5_R20_WINDOWS_BAD"))
+
+    # 21. Theorem 3: Counterexample forcing amplitude tampered (fails detuned-bound violation check)
+    def t21_thm3_ce():
+        c = copy.deepcopy(certs_orig)
+        c["coupling_scenarios"]["counterexample_A"] = "0.01"
+        V.check_theorem3(c, cpp_orig)
+    tests.append(("21_thm3_counterexample_bad", t21_thm3_ce, "THM3_COUNTEREXAMPLE_FAIL"))
+
+    # 22. Theorem 3: Reference KAW mode at kp=7 missing
+    def t22_thm3_kaw7():
+        d = copy.deepcopy(cpp_orig)
+        for m in d["modes"]:
+            if m["group"] == "roberts2020_omni_88p4" and m["branch"] == "KAW" and abs(m["kp"] - 7.0) < 0.05:
+                m["kp"] = 8.0
+                break
+        V.check_theorem3(certs_orig, d)
+    tests.append(("22_thm3_ref_kaw7_missing", t22_thm3_kaw7, "THM3_REF_KAW7_MISSING"))
+
+    # 23. PYTHONOPTIMIZE=1 refusal
+    def t23_pyopt_env():
+        import os
+        env = dict(os.environ)
+        env["PYTHONOPTIMIZE"] = "1"
+        p = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "verify.py"), "--cpp-json", str(ROOT / "data" / "cpp_output.json")],
+            capture_output=True, text=True, env=env,
+        )
+        if p.returncode == 0:
+            return
+        raise SystemExit(p.stderr.strip() or p.stdout.strip())
+    tests.append(("23_PYTHONOPTIMIZE_1_refused", t23_pyopt_env, "REFUSED: python3 -O"))
 
     print(f"Running {len(tests)} adversarial tamper tests...")
     for name, fn, substr in tests:
