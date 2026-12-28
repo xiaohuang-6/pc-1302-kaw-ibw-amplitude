@@ -696,13 +696,63 @@ def check_theorem3(certs: dict[str, Any], cpp_data: dict[str, Any]) -> dict[str,
     if abs(fB_ce - fB_flux_at_ce_eta) > 1e-12:
         raise ValueError("THM3_COUNTEREXAMPLE_FLUX_MISMATCH")
 
-    # 8. Sensitivity checks: nu_nl in {|wi_KAW7|, wr_KAW7} and oblique KAW(89.5/89.9 deg) at kp=10,15
+    # 8. Sensitivity checks: nu_nl in {|wi_KAW7|, wr_KAW7} and oblique KAW(89.5/89.9 deg) reference at kp=10,15
     _, fB_3_15_nu_wiK7, _ = flux_balance_ref_ratio(ibw3_15, 1.00, abs(kaw_ref["wi"]))
     _, fB_3_15_nu_wrK7, _ = flux_balance_ref_ratio(ibw3_15, 1.00, kaw_ref["wr"])
     kaw_89p5_10 = get_r20_mode("roberts2020_omni_89p5", "KAW", 0, 10.0)
     _, fB_3_10_ref89p5, fN_3_10_ref89p5 = flux_balance_ref_ratio(
         ibw3_10, 1.00, nu_nl_ref, kaw_89p5_10["EB_over_Etot"], kaw_89p5_10["dne2_over_dB2"]
     )
+
+    # 9. IBW propagation-angle dependence (88.4 -> 89.5 -> 89.9 deg, within 1 sigma of 91.6 +/- 2.2 deg)
+    #    holding the KAW(88.4 deg, kp=7) reference mode fixed, plus stationary-state equilibration time
+    #    tau_E = 1 / (2 |gamma_3|) relative to the Roberts (2020) burst duration T_obs = 389.93 s.
+    def get_ibw_angle(group: str, n: int, kp_target: float) -> dict[str, Any]:
+        cands = [
+            m for m in modes
+            if m["group"] == group and m["branch"] == "IBW" and m["n"] == n and abs(m["kp"] - kp_target) < 0.05
+        ]
+        if not cands:
+            raise ValueError(f"THM3_ANGLE_MODE_MISSING: {group} IBW n={n} kp={kp_target}")
+        return cands[0]
+
+    r20 = certs["primary_sources"]["roberts2020_2010_12240v1"]["checked_by_calculation"]
+    cst = certs["constants"]
+    Om_ci_r20 = float(
+        _arb(cst["e_C"]) * (_arb(r20["B0_nT"]) * _arb("1e-9")) / _arb(cst["m_p_kg"])
+    )
+    T_obs_s = float(r20["n_samples"]) / float(r20["fs_resample_Hz"])
+
+    def tauE_over_Tobs(m: dict[str, Any]) -> float:
+        return 1.0 / (2.0 * abs(m["wi"]) * Om_ci_r20 * T_obs_s)
+
+    ibw3_10_89p5 = get_ibw_angle("roberts2020_omni_89p5", 3, 10.0)
+    ibw3_10_89p9 = get_ibw_angle("roberts2020_omni_89p9", 3, 10.0)
+    ibw3_15_89p5 = get_ibw_angle("roberts2020_omni_89p5", 3, 15.0)
+    ibw3_15_89p9 = get_ibw_angle("roberts2020_omni_89p9", 3, 15.0)
+
+    _, fB_3_10_89p5, fN_3_10_89p5 = flux_balance_ref_ratio(ibw3_10_89p5, 1.00)
+    _, fB_3_10_89p9, fN_3_10_89p9 = flux_balance_ref_ratio(ibw3_10_89p9, 1.00)
+    _, fB_3_15_89p5, fN_3_15_89p5 = flux_balance_ref_ratio(ibw3_15_89p5, 1.00)
+    _, fB_3_15_89p9, fN_3_15_89p9 = flux_balance_ref_ratio(ibw3_15_89p9, 1.00)
+
+    tE_10_88p4 = tauE_over_Tobs(ibw3_10)
+    tE_10_89p5 = tauE_over_Tobs(ibw3_10_89p5)
+    tE_10_89p9 = tauE_over_Tobs(ibw3_10_89p9)
+    tE_15_88p4 = tauE_over_Tobs(ibw3_15)
+    tE_15_89p5 = tauE_over_Tobs(ibw3_15_89p5)
+    tE_15_89p9 = tauE_over_Tobs(ibw3_15_89p9)
+
+    if not (
+        fB_3_10_89p5 > fB_3_10_100
+        and fB_3_10_89p9 > 0.999
+        and fN_3_10_89p9 > 0.999
+        and fB_3_15_89p9 > 0.98
+        and fN_3_15_89p9 > 0.99
+        and tE_10_89p9 > 1e5
+        and tE_15_89p9 > 100.0
+    ):
+        raise ValueError("THM3_ANGLE_CHECK_FAIL: 89.5/89.9 deg IBW non-constraint or stationarity check failed")
 
     return {
         "thm3_lorentz_residue_exact_ok": True,
@@ -750,6 +800,20 @@ def check_theorem3(certs: dict[str, Any], cpp_data: dict[str, Any]) -> dict[str,
         "thm3_r20_ibw3_kp15_flux_fB_ref7_nu_wrK7_eta100": float(f"{fB_3_15_nu_wrK7:.5e}"),
         "thm3_r20_ibw3_kp10_flux_fB_ref89p5_eta100": float(f"{fB_3_10_ref89p5:.5e}"),
         "thm3_r20_ibw3_kp10_flux_fN_ref89p5_eta100": float(f"{fN_3_10_ref89p5:.5e}"),
+        "thm3_r20_ibw3_kp10_th89p5_flux_fB_ref7_eta100": float(f"{fB_3_10_89p5:.5e}"),
+        "thm3_r20_ibw3_kp10_th89p5_flux_fN_ref7_eta100": float(f"{fN_3_10_89p5:.5e}"),
+        "thm3_r20_ibw3_kp10_th89p9_flux_fB_ref7_eta100": float(f"{fB_3_10_89p9:.5e}"),
+        "thm3_r20_ibw3_kp10_th89p9_flux_fN_ref7_eta100": float(f"{fN_3_10_89p9:.5e}"),
+        "thm3_r20_ibw3_kp15_th89p5_flux_fB_ref7_eta100": float(f"{fB_3_15_89p5:.5e}"),
+        "thm3_r20_ibw3_kp15_th89p5_flux_fN_ref7_eta100": float(f"{fN_3_15_89p5:.5e}"),
+        "thm3_r20_ibw3_kp15_th89p9_flux_fB_ref7_eta100": float(f"{fB_3_15_89p9:.5e}"),
+        "thm3_r20_ibw3_kp15_th89p9_flux_fN_ref7_eta100": float(f"{fN_3_15_89p9:.5e}"),
+        "thm3_r20_ibw3_kp10_th88p4_tauE_over_Tobs": float(f"{tE_10_88p4:.5e}"),
+        "thm3_r20_ibw3_kp10_th89p5_tauE_over_Tobs": float(f"{tE_10_89p5:.5e}"),
+        "thm3_r20_ibw3_kp10_th89p9_tauE_over_Tobs": float(f"{tE_10_89p9:.5e}"),
+        "thm3_r20_ibw3_kp15_th88p4_tauE_over_Tobs": float(f"{tE_15_88p4:.5e}"),
+        "thm3_r20_ibw3_kp15_th89p5_tauE_over_Tobs": float(f"{tE_15_89p5:.5e}"),
+        "thm3_r20_ibw3_kp15_th89p9_tauE_over_Tobs": float(f"{tE_15_89p9:.5e}"),
     }
 
 

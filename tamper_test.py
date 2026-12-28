@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adversarial tamper test suite for Physics Commons PC-1302 (23 tests).
+"""Adversarial tamper test suite for Physics Commons PC-1302 (24 tests).
 
 Every test mutates a single invariant in an isolated copy of inputs (or runs
 python3 -O) and asserts that verification rejects with the EXACT expected error
@@ -235,6 +235,16 @@ def main() -> None:
             return
         raise SystemExit(p.stderr.strip() or p.stdout.strip())
     tests.append(("23_PYTHONOPTIMIZE_1_refused", t23_pyopt_env, "REFUSED: python3 -O"))
+
+    # 24. Theorem 3: 89.9 deg IBW angle-sensitivity mode missing
+    def t24_thm3_angle_missing():
+        d = copy.deepcopy(cpp_orig)
+        for m in d["modes"]:
+            if m["group"] == "roberts2020_omni_89p9" and m["branch"] == "IBW" and m["n"] == 3 and abs(m["kp"] - 10.0) < 0.05:
+                m["kp"] = 11.0
+                break
+        V.check_theorem3(certs_orig, d)
+    tests.append(("24_thm3_angle_mode_missing", t24_thm3_angle_missing, "THM3_ANGLE_MODE_MISSING"))
 
     print(f"Running {len(tests)} adversarial tamper tests...")
     for name, fn, substr in tests:
